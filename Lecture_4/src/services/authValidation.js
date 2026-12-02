@@ -8,7 +8,9 @@ export function validateUsername(username) {
 }
 
 export function validatePassword(password) {
-    if (password.length < 6) return "Минимум 6 символов";
+    if (password.length < 8) return "Минимум 8 символов";
+    if (!/\d/.test(password)) return "Нужна хотя бы одна цифра";
+    if (!/[^A-Za-z0-9\s]/.test(password)) return "Нужен хотя бы один спецсимвол";
     if (new TextEncoder().encode(password).length > 72) return "Слишком длинный пароль (максимум 72 байта)";
     return null;
 }

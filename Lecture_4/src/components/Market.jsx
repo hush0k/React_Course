@@ -7,6 +7,7 @@ import { loadMarket } from "@/store/marketSlice.js";
 import { PAGE_SIZE, selectMarketStatus, selectMarketView } from "@/store/selectors.js";
 import { getBlockReason, getRank, positionGroups } from "@/lib/players.js";
 import { cardTable } from "@/lib/cardTable.js";
+import { useDebounce } from "@/hooks/useDebounce.js";
 
 const SEARCH_DELAY = 300;
 
@@ -95,14 +96,12 @@ export function Market({players, finances, onBuy}) {
         setSearchParams(prev => withParams(prev, changes), options);
     }
 
+    const debouncedSearch = useDebounce(searchText.trim(), SEARCH_DELAY);
+
     useEffect(() => {
-        const trimmed = searchText.trim();
-        if (trimmed === search) return;
-        const timer = setTimeout(() => {
-            setSearchParams(prev => withParams(prev, {q: trimmed, page: null}), {replace: true});
-        }, SEARCH_DELAY);
-        return () => clearTimeout(timer);
-    }, [searchText, search, setSearchParams]);
+        if (debouncedSearch === search || debouncedSearch !== searchText.trim()) return;
+        setSearchParams(prev => withParams(prev, {q: debouncedSearch, page: null}), {replace: true});
+    }, [debouncedSearch, searchText, search, setSearchParams]);
 
     const columns = ["Игрок", "Клуб", "Поз.", "Возраст", "Ранг", "Сила", "Стоимость", "Зарплата/год", ""];
 

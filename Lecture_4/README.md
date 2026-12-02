@@ -55,7 +55,7 @@ npm run deploy    # сборка и публикация на GitHub Pages
 src/
   services/     запросы к серверу и преобразование данных
   store/        Redux: слайсы, селекторы, store.js
-  hooks/        useGame — состояние игры и действия
+  hooks/        useGame, useDebounce, useOnlineStatus, useCachedData, useUpdateAvailable
   context/      AuthContext — авторизация
   components/   переиспользуемые компоненты
   lib/          справочники и вспомогательные функции
@@ -78,6 +78,10 @@ src/
 - Маршруты: `/login`, `/signup`, `/profile` (защищённый, показывает логин и UID из JWT, кнопка выхода). Неавторизованных `RequireAuth` перенаправляет на `/login`.
 - NavBar: гость видит «Войти» / «Регистрация», авторизованный — «Профиль» / «Выйти».
 - При входе, регистрации и выходе Redux-стор сбрасывается (`resetStore`), чтобы данные одного пользователя не попали к другому.
+
+### Требования к паролю
+
+При регистрации (`src/services/authValidation.js`) пароль должен содержать минимум 8 символов, хотя бы одну цифру и один специальный символ (не буква, не цифра и не пробел); также проверяется совпадение с подтверждением. Имя пользователя: 3–50 символов, латиница, цифры и `_ . -`. При входе правила сложности не проверяются.
 
 ## Переменные окружения
 
@@ -147,6 +151,93 @@ src/
 - На каждой странице обрабатываются loading / error / empty; при ошибке кнопка «Повторить» заново вызывает thunk.
 - После любой мутации (покупка/продажа, повышение из академии, создание игрока, тренировки, улучшение стадиона, следующая неделя, новый сезон, перезапуск) диспатчится `loadGame`: он один раз перезагружает данные игры и затем через `refreshAll` — только уже открытые срезы (без дублирующих запросов).
 - При входе и выходе диспатчится `resetStore`, и все слайсы возвращаются в начальное состояние.
+
+## Маршруты приложения
+
+| Путь | Страница | Доступ |
+| --- | --- | --- |
+| `/login`, `/signup` | вход и регистрация | все |
+| `/offline` | офлайн-страница | все |
+| `/` | главная | авторизованные |
+| `/team`, `/academy`, `/stadium`, `/history` | команда, академия, стадион, история | авторизованные |
+| `/market` | трансферный рынок | авторизованные |
+| `/player/:id` | страница игрока | авторизованные |
+| `/profile` | профиль | авторизованные |
+| `*` | страница 404 | авторизованные |
+
+Все страницы, кроме главной, загружаются лениво (`React.lazy` + `Suspense`). Защищённые маршруты вложены в общий `RootLayout` под `RequireAuth`.
+
+## Кастомные хуки (`src/hooks/`)
+
+| Хук | Назначение |
+| --- | --- |
+| `useDebounce(value, delay)` | отложенное значение; используется для поиска на рынке (300 мс) |
+| `useGame` | состояние игры и действия поверх Redux |
+| `useOnlineStatus` | online/offline статус |
+| `useCachedData` | признак показа данных из кэша Service Worker |
+| `useUpdateAvailable` | доступна ли новая версия приложения |
+
+## API
+
+Базовый адрес — `VITE_API_URL`. Все запросы, кроме `/auth/*`, отправляются с заголовком `Authorization: Bearer <JWT>`; ответ 401 сбрасывает сессию. Данные игры привязаны к пользователю.
+
+### Аутентификация
+
+| Метод | Путь | Тело | Ответ |
+| --- | --- | --- | --- |
+| POST | `/auth/register` | `{username, password}` | `{access_token}` |
+| POST | `/auth/login` | `{username, password}` | `{access_token}` |
+| POST | `/auth/google` | `{credential}` | `{access_token}` |
+
+### Игроки
+
+| Метод | Путь | Описание |
+| --- | --- | --- |
+| GET | `/player` | список игроков; заголовок ответа `X-Total-Count` содержит общее число |
+| GET | `/player/{id}` | один игрок; 404/422 при неверном id |
+| POST | `/player` | создать воспитанника академии |
+| PATCH | `/player/{id}/training` | сменить тренировку, тело `{training}` |
+| POST | `/player/{id}/buy`, `/sell`, `/promote` | купить, продать, перевести в основной состав |
+| GET | `/player/academy` | воспитанники и лимит нагрузки (`weight_used`, `weight_limit`, `players`) |
+
+Параметры `GET /player` (все серверные):
+
+| Параметр | Значения |
+| --- | --- |
+| `status` | `market`, `squad` |
+| `search` | часть имени или фамилии |
+| `rank` | `world_class`, `starter`, `reserve` |
+| `group` | группа позиций |
+| `affordable` | `true` — только доступные по бюджету |
+| `sort` | `power`, `price`, `salary`, `age`, `name` |
+| `reverse` | `true` — по убыванию |
+| `limit`, `offset` | пагинация |
+
+### Остальные ресурсы
+
+| Метод | Путь | Описание |
+| --- | --- | --- |
+| GET | `/finance` | бюджеты клуба |
+| GET | `/coach` | тренерский штаб |
+| GET | `/team` | клубы |
+| GET | `/stadium/upgrades` | улучшения стадиона |
+| POST | `/stadium/upgrades/{id}/level-up` | повысить уровень улучшения |
+| GET | `/season/next-week`, `/season/standings`, `/season/schedule?competition=`, `/season/history` | сезон, таблица, расписание, история |
+| POST | `/season/round` | сыграть тур, тело `{date}` |
+| GET | `/league-of-champions/standings`, `/league-of-champions/playoff` | Лига чемпионов |
+| GET | `/objectives` | задачи сезона |
+| GET | `/game-engine/team-power`, `/game-engine/win-chance/{id}` | сила команды, шансы на победу |
+| POST | `/game/reset` | перезапуск игры |
+
+### Модель игрока
+
+`id`, `name`, `last_name`, `position`, `age`, `power`, `price`, `salary`, `status` (`market` / `squad` / `academy`), `line_up`, `img_url`. На клиенте поля преобразуются в camelCase (`lastName`, `lineUp`, `imgUrl`) в `services/service.js`. Рынок содержит около 120 игроков.
+
+## PWA и офлайн
+
+- `public/manifest.json` — название, иконки 192/512, `display: standalone`.
+- `src/sw.js` (Workbox, `injectManifest`): precache оболочки и статики; `CacheFirst` для изображений и шрифтов; `NetworkFirst` для публичных ответов API; при недоступной сети навигация перенаправляется на `/offline`.
+- `ConnectionStatus` показывает статус online/offline, `UpdateBanner` предлагает обновить приложение.
 
 ## Деплой
 
