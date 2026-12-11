@@ -200,7 +200,11 @@ export async function fetchAll() {
         getJson("/game-engine/team-power"),
     ]);
     const historyData = historyRaw ?? [];
-    const upcomingMatches = await Promise.all((nextWeekData?.matches ?? []).map(async match => ({
+    const uniqueMatches = [...new Map((nextWeekData?.matches ?? []).map(match => [
+        [match.competition, match.stage, match.round, match.leg, match.enemy?.id].join("|"),
+        match,
+    ])).values()];
+    const upcomingMatches = await Promise.all(uniqueMatches.map(async match => ({
         ...match,
         enemy: toTeam(match.enemy),
         winChance: powerData ? await getJson(`/game-engine/win-chance/${match.enemy.id}`) : null,

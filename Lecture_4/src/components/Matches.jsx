@@ -19,7 +19,7 @@ export function Matches({upcomingMatches, date, matches, stats, seasonOver, tota
                     ? <p className={"text-secondary-text font-semibold"}>На этой неделе у нас нет матча</p>
                     : upcomingMatches.map(match => (
                         <NextMatch
-                            key={match.competition}
+                            key={`${match.competition}-${match.stage}-${match.round}-${match.leg}-${match.enemy.id}`}
                             enemyTeam={match.enemy}
                             side={match.side}
                             variant={match.competition === "laliga" ? "laLiga" : "legueOfChampions"}
